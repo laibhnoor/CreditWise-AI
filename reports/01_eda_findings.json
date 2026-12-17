@@ -1,0 +1,16 @@
+{
+  "rows": 30000,
+  "features": 23,
+  "missing_values": 0,
+  "duplicate_rows": 35,
+  "default_rate": 0.2212,
+  "undocumented_EDUCATION_rows": 345,
+  "undocumented_MARRIAGE_rows": 54,
+  "top_5_features_by_abs_spearman": {
+    "PAY_1": 0.292,
+    "PAY_2": 0.217,
+    "PAY_3": 0.195,
+    "PAY_4": 0.174,
+    "LIMIT_BAL": -0.17
+  }
+}

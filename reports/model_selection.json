@@ -1,0 +1,26 @@
+{
+  "selected_model": "random_forest",
+  "rule": "max validation PR-AUC, prefer simpler within 0.005",
+  "imbalance_strategy": "none",
+  "best_params": {
+    "model__max_depth": 6,
+    "model__max_features": 0.5,
+    "model__min_samples_leaf": 7,
+    "model__n_estimators": 413
+  },
+  "validation_metrics": {
+    "cv_pr_auc": 0.5672900468277007,
+    "cv_pr_auc_std": 0.01411419028979874,
+    "cv_roc_auc": 0.7861728280466806,
+    "train_pr_auc": 0.6193835658522236,
+    "val_pr_auc": 0.5569107999254644,
+    "val_roc_auc": 0.7811578838558694,
+    "val_brier": 0.1345760855472093,
+    "val_log_loss": 0.4288989667749136,
+    "val_precision": 0.6917293233082706,
+    "val_recall": 0.346646571213263,
+    "val_f1": 0.46184738955823296,
+    "search_seconds": 1941.5232691764832
+  },
+  "dummy_val_pr_auc": 0.22116666666666668
+}

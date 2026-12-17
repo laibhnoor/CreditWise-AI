@@ -1,0 +1,24 @@
+# CreditWise AI: ML pipeline (notebooks 01-05)
+# Tested with Python 3.13 and the versions noted on the right.
+pandas>=2.2          # tested 3.0.5
+numpy>=1.26          # tested 2.5.3
+scikit-learn>=1.6    # tested 1.9.1
+xgboost>=2.1         # tested 3.4.1
+imbalanced-learn>=0.13   # tested 0.14.2 (SMOTE experiment in notebook 03)
+shap>=0.46           # tested 0.54.1
+mlflow>=3.0          # tested 3.18.1 (notebook 05 uses skops_trusted_types, added in MLflow 3)
+skops>=0.10          # installed with mlflow 3; listed explicitly because notebook 05 imports it
+pyarrow>=15          # parquet splits
+matplotlib>=3.8
+seaborn>=0.13
+scipy>=1.11
+
+# Reading the dataset
+xlrd>=2.0            # original UCI .xls file
+openpyxl>=3.1        # .xlsx
+ucimlrepo>=0.0.7     # optional automatic download
+
+# Notebooks
+jupyterlab>=4.0
+ipykernel>=6.29
+ipywidgets>=8.1      # progress bars
