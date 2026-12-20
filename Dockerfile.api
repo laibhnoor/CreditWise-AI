@@ -1,0 +1,11 @@
+# syntax=docker/dockerfile:1
+FROM python:3.10-slim
+WORKDIR /app
+ENV PYTHONPATH=/app/src PYTHONUNBUFFERED=1
+COPY api/requirements.txt api/requirements.txt
+RUN --mount=type=cache,target=/root/.cache/pip pip install --default-timeout=300 --retries 10 -r api/requirements.txt
+COPY src ./src
+COPY api ./api
+# models/ and data/processed/ are mounted at runtime (see docker-compose.yml), not baked in
+EXPOSE 8000
+CMD ["uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000"]

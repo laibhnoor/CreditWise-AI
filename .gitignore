@@ -10,3 +10,9 @@ models/*
 mlflow.db
 mlruns/
 reports/figures/*.png
+
+creditwise_dev.db
+test_tmp.db
+frontend/node_modules/
+frontend/dist/
+Untitled*.ipynb

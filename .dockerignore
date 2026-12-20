@@ -1,0 +1,11 @@
+.venv
+mlruns
+mlflow.db
+notebooks
+data
+models
+reports
+frontend/node_modules
+**/__pycache__
+*.db
+.git
