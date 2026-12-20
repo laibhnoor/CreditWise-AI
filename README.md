@@ -7,83 +7,102 @@ Phase 2 (next): FastAPI + PostgreSQL backend, React dashboard, Docker.
 
 > **Project rule:** no metric in this project is assumed or invented. Every number comes from running the notebooks on the real dataset.
 
-## What this project is about
-Lenders need to know how likely an applicant is to miss payments. CreditWise AI takes an applicant's profile and 6 months of billing and repayment history and returns:
-1. a **probability of default**,
-2. a **risk band** (Low / Medium / High),
-3. the **top reasons** behind the score, using SHAP explainable AI.
+## What this project does (in plain words)
+A bank wants to know: *"If we give this person a credit card, how likely are they to stop paying?"*
 
-It is built on the public UCI "Default of Credit Card Clients" dataset: **30,000 clients, 23 raw features, 22.1% defaulted**, no missing values (35 duplicate rows, 345 rows with undocumented EDUCATION codes and 54 with undocumented MARRIAGE codes, all handled in cleaning).
+You enter an applicant's details and their last 6 months of bills and payments. The system answers three things:
+1. **A probability of default.** For example, 66% means the model thinks there is a 66% chance this person will miss payments.
+2. **A risk band:** Low, Medium or High, so a human can read the result quickly.
+3. **The reasons.** Which facts pushed the score up or down (this is the "explainable AI" part).
 
-![Default rate: the classes are imbalanced](docs/images/01_target_distribution.png)
+The model learned from a public dataset of **30,000 real credit card clients** (UCI, Taiwan, 2005). **22 out of every 100** of them defaulted.
 
-The strongest signal is recent repayment behaviour: `PAY_1` (status last month) has the highest correlation with default (Spearman 0.29).
+## The dashboard
+![CreditWise dashboard](docs/images/dashboard.png)
 
-![Default rate by repayment status](docs/images/01_pay_status.png)
+What you are looking at, from top to bottom:
+
+| Part of the screen | What it means |
+|---|---|
+| **Top tiles** | How many applicants have been assessed so far, how many were Low / Medium / High risk, and the average default probability. |
+| **Applicant form (left)** | Where you type the applicant: credit limit, age, and for each of the last 6 months the repayment status, the bill and the amount paid. Repayment status: `0` = paid the minimum, `-1` = paid in full, `1-9` = that many months late. |
+| **Result (right)** | The answer. Here **66.1% probability of default**, **High risk**, "Flagged for review" because it is above the cut-off of 29.9%. |
+| **Top factors** | The reasons. Each red bar is something that **raised** this person's risk, and a longer bar means a bigger effect. Here the biggest reason is being 2 months late last month, followed by being late on the latest payment and having 3 late months in total. Green bars (not shown here) would be things that lowered the risk. |
+| **Model box** | Which model made the decision and how good it is (explained below). It also reminds you the score is decision support, not an automatic decision. |
+| **Recent assessments** | Every assessment is saved in the database, newest first. This is the audit trail. |
 
 ## How it works
 ```
-raw applicant fields -> cleaning + 11 engineered features -> model -> probability -> risk band
-                                                                   \-> SHAP -> top-5 reasons
+applicant details -> cleaning + extra calculated features -> Random Forest model -> probability -> Low / Medium / High
+                                                                      \-> SHAP -> the reasons shown in "Top factors"
 ```
-- Data split 60/20/20 (train / validation / test), stratified. The test set is used **once**, at the end.
-- Four models were tuned with cross-validation and compared against a dummy baseline: Logistic Regression, Decision Tree, Random Forest, XGBoost.
-- The primary metric is **PR-AUC**, because only 22% of clients default and plain accuracy would be misleading.
-- `SEX` is excluded from the model inputs. It is kept only for the fairness audit.
+- The data is split into three parts: 60% to **train** the models, 20% to **choose** between them, and 20% **test** kept locked away until the very end (used once) to get an honest final score.
+- Four kinds of models were trained and compared: Logistic Regression, Decision Tree, Random Forest and XGBoost.
+- The `SEX` column is **not** used by the model, to avoid sex-based decisions. It is only used afterwards to check fairness.
 
-## Models trained and results
-Validation-set results (the test set was not used to choose a model):
+## The data: how many people default?
+![Default rate](docs/images/01_target_distribution.png)
 
-| Model | CV PR-AUC | Validation PR-AUC | Validation ROC-AUC | Search time |
-|---|---|---|---|---|
-| Dummy baseline | n/a | 0.221 | n/a | n/a |
-| Logistic Regression | 0.515 | 0.508 | 0.756 | 44 s |
-| Decision Tree | 0.540 | 0.528 | 0.769 | 53 s |
-| **Random Forest (selected)** | **0.567** | **0.557** | **0.781** | 32 min |
-| XGBoost | 0.566 | 0.561 | 0.787 | 2 min |
+**How to read it:** the tall bar is people who paid, the short bar is people who defaulted (22%). Because defaulters are the minority, a lazy model that says "nobody defaults" would be right 78% of the time and still be useless. That is why we judge models with **PR-AUC** (a score that rewards actually catching defaulters) instead of plain accuracy. A model that guesses at random scores **0.22** on it, which is our "no skill" baseline. Higher is better, and 1.0 is perfect.
 
-![ROC and precision-recall curves on validation data](docs/images/03_roc_pr_validation.png)
+## Which model is best?
+| Model | Validation PR-AUC (higher = better) | Validation ROC-AUC |
+|---|---|---|
+| Random guessing (baseline) | 0.221 | n/a |
+| Logistic Regression | 0.508 | 0.756 |
+| Decision Tree | 0.528 | 0.769 |
+| **Random Forest (chosen)** | **0.557** | **0.781** |
+| XGBoost | 0.561 | 0.787 |
 
-### The best model: Random Forest
-XGBoost scored 0.004 higher on validation PR-AUC, but that is inside the pre-set 0.005 tolerance. The selection rule, fixed before training, says: *best validation PR-AUC; if models are within 0.005, pick the simpler one.* Random Forest is simpler than XGBoost, and XGBoost overfits more (train PR-AUC 0.69 against 0.56 on validation).
+![Model comparison](docs/images/03_roc_pr_validation.png)
 
-Chosen hyperparameters: 413 trees, max depth 6, min samples per leaf 7, max features 0.5. No resampling (SMOTE or class weights) was needed.
+**How to read it:** each coloured line is one model. On both charts, **a line that sits higher and further out is better**. All four models clearly beat the dashed "guessing" line, and Random Forest and XGBoost are the best and almost identical.
 
-![Train vs validation score per model](docs/images/03_overfitting_check.png)
+**Why Random Forest and not XGBoost, which scored 0.004 higher?** We decided the rule *before* training: if two models are within 0.005 of each other, pick the simpler one, because it is easier to explain and less likely to be memorising the training data. XGBoost showed more signs of that (0.69 on training data vs 0.56 on validation).
 
-### Final test-set results (evaluated once)
-| Metric | Value |
-|---|---|
-| PR-AUC | **0.558** (baseline 0.221) |
-| ROC-AUC | **0.780** |
-| Precision | 0.549 |
-| Recall | 0.540 |
-| F1 | 0.544 |
-| Decision threshold | 0.2991 (F1-optimal) |
+## How good is the final model? (test results)
+Measured once, on the 6,000 clients the model had never seen:
 
-Test results match validation results (PR-AUC 0.557 vs 0.558), so there is no sign of overfitting to the validation set. At the chosen threshold the test confusion matrix is 4,084 true negatives, 589 false positives, 611 false negatives and 716 true positives.
+| Measure | Result | In plain words |
+|---|---|---|
+| PR-AUC | **0.558** | About 2.5x better than guessing (0.221). |
+| ROC-AUC | **0.780** | If you pick one defaulter and one non-defaulter at random, the model ranks the defaulter as riskier 78% of the time. |
+| Recall | **54%** | It catches about 54 of every 100 real defaulters. |
+| Precision | **55%** | When it raises a flag, it is right about 55% of the time. |
 
-![Test-set confusion matrix, ROC and PR curves](docs/images/04_test_evaluation.png)
+The test results match the validation results (0.558 vs 0.557), so the model is not just memorising.
 
-Risk bands use the probability: **Low** below 0.149, **Medium** 0.149 to 0.299, **High** from 0.299.
+![Test results](docs/images/04_test_evaluation.png)
 
-![Threshold tuning](docs/images/04_threshold_tuning.png)
-![Calibration](docs/images/04_calibration.png)
+**How to read it:** the left box is the **confusion matrix**, a scorecard of right and wrong calls on 6,000 people:
 
-## Explainable AI (SHAP)
-Every prediction comes with the factors that pushed it up or down. Globally, recent repayment behaviour dominates:
+| | Model said "no default" | Model said "default" |
+|---|---|---|
+| **Actually paid** | 4,084 correct | 589 false alarms |
+| **Actually defaulted** | 611 missed | 716 caught |
 
-![Global feature importance (mean |SHAP|)](docs/images/04_shap_global_importance.png)
-![SHAP beeswarm](docs/images/04_shap_beeswarm.png)
-![Explanation for the highest-risk applicant](docs/images/04_shap_waterfall_highest.png)
+The two curves on the right are the same ROC and PR charts as above, now for the final model on the test data.
 
-The API returns the top 5 factors per applicant and the dashboard draws them as bars.
+**Risk bands** come from the probability: **Low** below 15%, **Medium** 15% to 30%, **High** 30% and above.
+
+## Why did the model say that? (SHAP explainable AI)
+A score alone is not enough: a lender needs reasons. We use **SHAP**, which measures how much each fact pushed one person's score up or down.
+
+![Most important factors overall](docs/images/04_shap_global_importance.png)
+
+**How to read it:** this is the model's overall view across all clients. A longer bar means that fact matters more to the model. By far the most important is **whether the person paid on time last month**, followed by how long and how often they have been late. Credit limit and bill size matter much less.
+
+![Explanation for one applicant](docs/images/04_shap_waterfall_highest.png)
+
+**How to read it:** this explains **one** applicant, the client the model rated highest risk (85.2%, and they really did default). Read it from the bottom up. It starts at the model's **average prediction, 23%** (bottom axis). Each bar then adds to the score until it reaches **85.2%** at the top. Every bar here is red, meaning every fact pushed the risk up.
+
+The labels on the left are the internal column names: `PAY_1` = how late the last payment was (the biggest push, +23 points), `months_delayed` = how many months were late, `max_delay` = the longest delay, and `recent_delay` = late on the latest payment. The number next to each name is the applicant's value for it (the model works with rescaled numbers). A blue bar would mean a fact that lowered the risk. This is the same idea as the "Top factors" bars in the dashboard.
 
 ## Limitations and fairness
-- **Recall is 0.54:** about 46% of real defaulters are not flagged at this threshold. The threshold is a business choice (a cost-based option with an assumed 5:1 cost ratio is in notebook 04).
-- **The fairness audit found real gaps** between groups on the test set: recall gap 0.37 across EDUCATION, 0.22 across MARRIAGE and 0.14 across AGE groups; SEX is near zero (0.0009). Small groups may explain part of this. Use the score as decision support, not as an automatic decision.
-- SHAP shows what the model relied on. It does not prove cause and effect.
-- The model was trained on one dataset (Taiwan, 2005). It has not been validated on other populations or periods.
+- **It misses about 46% of real defaulters** at the chosen cut-off. The cut-off is a business decision: lowering it catches more defaulters but raises more false alarms. Notebook 04 has a cost-based option, which assumes a missed defaulter costs 5x a false alarm. That 5x is an assumption, not a measurement.
+- **The fairness check found unequal results between groups.** Recall differs by 0.37 between education groups, 0.22 between marital-status groups and 0.14 between age groups. Between sexes the gap is almost zero (0.0009). Small groups may explain part of the difference. This is why the score should support a human decision, not replace it.
+- SHAP shows what the model used, not what *causes* default.
+- The data is from one country and one year (Taiwan, 2005). It has not been tested elsewhere.
 
 ## Project structure
 ```
